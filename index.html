@@ -73,6 +73,7 @@ h2{font:700 22px/1.2 "Familjen Grotesk",Inter,sans-serif;margin:0}
 .d.cur{box-shadow:inset 0 -3px 0 var(--acc);color:var(--soft)}
 .d.ok{color:var(--ok)}
 .d.neu{color:var(--ink)}
+.d.fill{color:light-dark(#a35200,#ffb45c);text-decoration:underline dotted}
 .d.bad{color:var(--acc);background:var(--badbg);font-weight:700}
 .d.bad::after{content:attr(data-e);position:absolute;top:-.45em;right:-.25em;font-size:.5em;line-height:1;color:var(--ok);background:var(--card);border-radius:3px;padding:1px}
 .d.fix{background:var(--badbg);color:var(--ok)}
@@ -172,6 +173,7 @@ button svg{width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-r
    <div class="opts">
     <label class="chk"><input type="checkbox" id="block"> Bloquer sur une erreur</label>
     <label class="chk"><input type="checkbox" id="live" checked> Afficher les erreurs en direct</label>
+    <label class="chk"><input type="checkbox" id="tol"> Dictée tolérante (remet un 1 ou un double avalé, hors classement)</label>
    </div>
    <div class="stats">
     <div><b id="time">0:00.0</b><small>temps</small></div>
@@ -363,7 +365,7 @@ const D = (() => {
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const S = Object.assign({ n: 120, block: false, live: true, part: false, a: 0, b: 120, hide: false, qt: '10', tab: 'rec' }, store.get('pi-train-v1', {}));
+const S = Object.assign({ n: 120, block: false, live: true, tol: false, part: false, a: 0, b: 120, hide: false, qt: '10', tab: 'rec' }, store.get('pi-train-v1', {}));
 let lbN = 120; // nombre de décimales affiché dans le classement
 const Q = { ok: 0, tot: 0, st: 0, bs: 0, hist: [] };
 let best = store.get('pi-best-v1', {});
@@ -435,13 +437,13 @@ $('n').addEventListener('change', e => { S.part = false; setN(e.target.value); }
 $('pre').addEventListener('click', e => { if (e.target.dataset.v) { S.part = false; setN(e.target.dataset.v); } });
 
 // ---- récitation ----
-const R = { t: '', typed: '', base: 0, prov: '', start: 0, end: 0, errs: new Map(), done: false, cells: [] };
+const R = { t: '', typed: '', base: 0, prov: '', start: 0, end: 0, errs: new Map(), done: false, cells: [], fill: new Set(), tol: false };
 // R.prov : chiffres entendus mais pas encore confirmés par la dictée, affichés en gris
 let timer = 0;
 function reset() {
   kdClear('kd');
   R.base = A(); R.t = D.slice(R.base, B());
-  R.typed = R.prov = ''; R.start = R.end = 0; R.errs = new Map(); R.done = false;
+  R.typed = R.prov = ''; R.start = R.end = 0; R.errs = new Map(); R.done = false; R.fill = new Set(); R.tol = false;
   $('tg').innerHTML = rows(A() / 10, L(), (k, g) => `<span class="d${g ? ' g' : ''}"></span>`);
   R.cells = [...$('tg').querySelectorAll('.d')];
   R.cells.forEach((_, i) => paint(i));
@@ -459,12 +461,13 @@ function paint(i) {
     if (S.block) cls = R.errs.has(i) ? 'fix' : 'ok';
     else if (S.live || R.done) cls = t === e ? 'ok' : 'bad';
     else cls = 'neu';
+    if (cls === 'ok' && R.fill.has(i)) cls = 'fill';
   } else if (R.done) { cls = 'miss'; txt = e; }
   else if (R.prov[i - R.typed.length]) { cls = 'prov'; txt = R.prov[i - R.typed.length]; }
   else if (i === R.typed.length + R.prov.length) cls = 'cur';
   c.className = 'd ' + cls + g; c.textContent = txt;
   if (cls === 'bad') c.dataset.e = e; else delete c.dataset.e;
-  c.title = cls === 'bad' ? `Tapé ${t}, attendu ${e}` : cls === 'fix' ? `Erreur ici (tapé ${R.errs.get(i)})` : '';
+  c.title = cls === 'bad' ? `Tapé ${t}, attendu ${e}` : cls === 'fix' ? `Erreur ici (tapé ${R.errs.get(i)})` : cls === 'fill' ? 'Non entendu, complété par la dictée tolérante' : '';
 }
 function setProv(dg) {
   const a = R.typed.length, n = Math.max(R.prov.length, dg.length);
@@ -528,9 +531,11 @@ function finish() {
     + '<p class="sub">Entrée ou « Recommencer » pour un nouvel essai.</p>';
   $('res').hidden = false;
   const key = recKey(), b = best[key];
-  if (R.start && (!b || score > b.s || (score === b.s && ms < b.ms))) { best[key] = { s: score, ms }; store.set('pi-best-v1', best); }
+  if (R.start && !R.tol && (!b || score > b.s || (score === b.s && ms < b.ms))) { best[key] = { s: score, ms }; store.set('pi-best-v1', best); }
   showBest();
-  if (R.start && !miss) addRun({ n: tot, a: R.base, ms: Math.round(ms), e: list.length });
+  const nf = [...R.fill].filter(i => i < R.typed.length).length;
+  if (R.tol) $('res').insertAdjacentHTML('beforeend', `<p class="sub">Dictée tolérante : ${nf} chiffre${nf > 1 ? 's' : ''} complété${nf > 1 ? 's' : ''}. Cet essai n'entre ni dans les records ni au classement.</p>`);
+  if (R.start && !miss && !R.tol) addRun({ n: tot, a: R.base, ms: Math.round(ms), e: list.length });
 }
 const recKey = () => `${B()}-${A() / 10 + 1}`;
 function showBest() {
@@ -541,6 +546,7 @@ $('finish').addEventListener('click', () => { kdApply(); finish(); });
 $('restart').addEventListener('click', () => { reset(); $('ty').focus(); });
 $('tg').addEventListener('click', () => $('ty').focus());
 $('block').addEventListener('change', e => { S.block = e.target.checked; save(); reset(); });
+$('tol').addEventListener('change', e => { S.tol = e.target.checked; save(); reset(); });
 $('live').addEventListener('change', e => { S.live = e.target.checked; save(); R.cells.forEach((_, i) => paint(i)); stats(); });
 
 // ---- quiz ----
@@ -663,6 +669,24 @@ function parse(text, del = 0) {
 const odd = t => tokens(t).filter(w => !/^(\d|doubl|tripl|supprim|effac|termin|stop|fini|valid|suivant|virgule)/.test(w)).length;
 const pick = a => a.reduce((x, y) => odd(y) < odd(x) && /\d/.test(tokens(y).join('')) ? y : x);
 const cut = (v, n) => v.slice(0, Math.max(0, v.length - n));
+// dictée tolérante : remet un « 1 » ou la moitié d'un double que la reconnaissance vocale a avalé,
+// seulement si les chiffres entendus ensuite (jusqu'à deux) sont ceux attendus après lui
+function complete(base, dg) {
+  let out = base; const at = [];
+  if (!S.tol) return { out: base + dg, at };
+  for (let k = 0; k < dg.length; k++) {
+    const i = out.length, e = R.t[i];
+    if (dg[k] !== e && (e === '1' || (i > 0 && e === R.t[i - 1])) && dg[k] === R.t[i + 1]
+      && (k + 1 >= dg.length || dg[k + 1] === R.t[i + 2])) { out += e; at.push(i); }
+    out += dg[k];
+  }
+  return { out, at };
+}
+function noteFill(base, at) {
+  if (S.tol) R.tol = true;
+  R.fill.forEach(i => { if (i >= base.length) R.fill.delete(i); });
+  at.forEach(i => R.fill.add(i));
+}
 const strip = t => R.typed ? t : t.replace(/^\s*(trois|3)\s*(virgule|,|\.)\s*/i, '');
 const spell = s => s.split('').join(' ');
 let T = null, DI = null, micFor = 'r', listening = false;
@@ -677,7 +701,7 @@ function feed(text, del = 0) {
   if (rec) {
     setProv('');
     // en mode bloquant, un mauvais chiffre n'est jamais écrit : rien à enlever dans ce qui est déjà juste
-    if (dg || back) { $('ty').value = (S.block ? R.typed : cut(R.typed, back)) + dg; $('ty').dispatchEvent(new Event('input')); }
+    if (dg || back) { const b = S.block ? R.typed : cut(R.typed, back), f = complete(b, dg); noteFill(b, f.at); $('ty').value = f.out; $('ty').dispatchEvent(new Event('input')); }
     if (/termin|stop|fini/.test(low)) finish();
   } else {
     $('qa').value = (cut($('qa').value, back) + dg).slice(0, $('qa').maxLength);
@@ -827,16 +851,17 @@ function kdClear(id) { clearTimeout(K[id].wait); K[id].live = false; K[id].base 
 function kdRead() {
   const { base } = K.kd, text = $('kd').value;
   const { dg, back } = parse(base ? text : text.replace(/^\s*(trois|3)\s*(virgule|,|\.)\s*/i, ''));
-  if (!S.block) return { out: (cut(base, back) + dg).slice(0, R.t.length), errs: [] };
-  let out = base; const errs = []; // mode bloquant : un chiffre faux est noté et ignoré
-  for (const ch of dg) { if (out.length >= R.t.length) break; if (ch === R.t[out.length]) out += ch; else errs.push([out.length, ch]); }
-  return { out, errs };
+  if (!S.block) { const b = cut(base, back), f = complete(b, dg); return { out: f.out.slice(0, R.t.length), errs: [], b, at: f.at }; }
+  let out = base; const errs = [], f = complete(base, dg); // mode bloquant : un chiffre faux est noté et ignoré
+  for (const ch of f.out.slice(base.length)) { if (out.length >= R.t.length) break; if (ch === R.t[out.length]) out += ch; else errs.push([out.length, ch]); }
+  return { out, errs, b: base, at: f.at };
 }
 function kdApply() {
   if (!K.kd.live || R.done) return;
   clearTimeout(K.kd.wait);
-  const { out, errs } = kdRead(), last = errs[errs.length - 1];
+  const { out, errs, b, at } = kdRead(), last = errs[errs.length - 1];
   setProv('');
+  noteFill(b, at);
   errs.forEach(([i, ch]) => { if (!R.errs.has(i)) R.errs.set(i, ch); });
   $('ty').value = out; $('ty').dispatchEvent(new Event('input'));
   if (!R.done && last && last[0] === R.typed.length) flash(...last);
@@ -852,7 +877,7 @@ $('kd').addEventListener('input', () => {
   clearTimeout(K.kd.wait); K.kd.wait = setTimeout(kdApply, 700);
 });
 $('kd').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kdApply(); finish(); } });
-$('ty').addEventListener('input', e => { if (e.isTrusted) kdClear('kd'); });
+$('ty').addEventListener('input', e => { if (e.isTrusted) { kdClear('kd'); R.fill.forEach(i => { if (i >= R.typed.length) R.fill.delete(i); }); } });
 $('qkd').addEventListener('input', () => {
   const text = $('qkd').value;
   clearTimeout(K.qkd.wait);
@@ -1004,7 +1029,7 @@ $('night').addEventListener('click', () => { S.theme = $('night').getAttribute('
 function start(d) {
   if (d && d.S) Object.assign(S, d.S);
   if (d && d.Q) Object.assign(Q, d.Q);
-  $('hide').checked = S.hide; $('block').checked = S.block; $('live').checked = S.live;
+  $('hide').checked = S.hide; $('block').checked = S.block; $('live').checked = S.live; $('tol').checked = S.tol;
   if (S.from > 1) { S.part = true; S.a = (S.from - 1) * 10; S.b = Math.max(S.a + 10, Math.ceil(S.n / 10) * 10); }
   delete S.from;
   $('qt').value = S.qt;
