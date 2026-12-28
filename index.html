@@ -257,15 +257,21 @@ function makeDictation() {
     cur = s; micOn = true;
     const listen = () => {
       const r = s.rec = new SR();
+      const sent = [];
       let used = 0, pend = '', at = performance.now();
-      r.lang = lang; r.interimResults = true;
+      r.lang = lang; r.interimResults = true; r.maxAlternatives = 5;
       r.continuous = !android; // sur Android, l'écoute continue répète les phrases
       r.onstart = () => { at = performance.now(); if (!s.on) { s.on = true; s.ok(); state.go({ state: 'listening' }); } };
       r.onresult = e => {
         pend = '';
+        // une phrase déjà validée peut encore s'allonger : on ajoute seulement la suite
+        for (let i = 0; i < used && i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (t.length > sent[i].length && t.startsWith(sent[i])) { const more = t.slice(sent[i].length); sent[i] = t; if (more.trim()) final.go({ text: more }); }
+        }
         for (let i = used; i < e.results.length; i++) {
           const t = e.results[i][0].transcript;
-          if (e.results[i].isFinal && i === used) { used++; if (t.trim()) final.go({ text: t }); }
+          if (e.results[i].isFinal && i === used) { used++; sent.push(t); if (t.trim()) final.go({ text: t, alts: Array.from(e.results[i], x => x.transcript) }); }
           else pend += ' ' + t;
         }
         partial.go({ text: pend.trim() });
@@ -275,7 +281,7 @@ function makeDictation() {
         if (pend.trim()) { const t = pend; pend = ''; final.go({ text: t }); } // Safari n'envoie pas toujours la version finale
         // le navigateur coupe après un silence : on relance, sauf s'il coupe aussitôt plusieurs fois
         s.quick = performance.now() - at < 400 ? s.quick + 1 : 0;
-        if (s.want && s.quick < 5) { setTimeout(() => { if (s.want) listen(); else end(); }, 60); return; }
+        if (s.want && s.quick < 5) { setTimeout(() => { if (s.want) listen(); else end(); }, 0); return; }
         if (s.want) s.err = 'upstream_error';
         end();
       };
@@ -616,17 +622,46 @@ const W = { zero: 0, 'zéro': 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, ci
   one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, eight: 8, nine: 9 };
 // lit une phrase dictée dans l'ordre ; « supprime » ou « efface » enlève le chiffre dit juste avant
 // dg : chiffres à ajouter, back : chiffres déjà écrits à enlever
+// mots que la reconnaissance vocale confond souvent avec un chiffre
+Object.assign(W, { hein: 1, ain: 1, troie: 3, troies: 3, troyes: 3, quatres: 4, cinqs: 5, sis: 6, cis: 6, sixte: 6, cette: 7, cet: 7, set: 7, 'sète': 7, septe: 7, huits: 8, huis: 8, neufs: 9, neuve: 9 });
+const TEN = { vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, septante: 70, huitante: 80, octante: 80, nonante: 90 };
+const TEEN = { dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16 };
+// découpe une phrase : chiffres (« 4h15 » donne 4 puis 15), nombres en lettres (« trente-trois » donne 33) et autres mots
+function tokens(text) {
+  const w = text.toLowerCase().match(/\d+|[a-zàâçéèêëîïôûùüœ]+/g) || [], out = [];
+  for (let i = 0; i < w.length; i++) {
+    let v = TEN[w[i]];
+    if (w[i] === 'quatre' && /^vingts?$/.test(w[i + 1])) { v = 80; i++; }
+    if (v) {
+      const k = w[i + 1] === 'et' && /^(une?|onze)$/.test(w[i + 2]) ? i + 2 : i + 1, x = w[k];
+      if ((v === 60 || v === 80) && x in TEEN) {
+        v += TEEN[x]; i = k;
+        if (x === 'dix' && W[w[i + 1]] >= 7) v += W[w[++i]];
+      } else if (x in W && W[x] > 0) { v += W[x]; i = k; }
+      out.push(String(v));
+    } else if (w[i] in TEEN) {
+      v = TEEN[w[i]];
+      if (v === 10 && W[w[i + 1]] >= 7) v += W[w[++i]];
+      out.push(String(v));
+    } else out.push(w[i] in W ? String(W[w[i]]) : w[i]);
+  }
+  return out;
+}
 function parse(text, del = 0) {
-  let dg = '', back = 0;
+  let dg = '', back = 0, times = 1;
   const pop = () => { if (dg) dg = dg.slice(0, -1); else back++; };
-  for (const w of text.toLowerCase().split(/[^0-9a-zàâçéèêëîïôûùü]+/)) {
-    if (/^\d+$/.test(w)) dg += w;
-    else if (w in W) dg += W[w];
+  for (const w of tokens(text)) {
+    if (/^\d/.test(w)) { dg += w[0].repeat(times) + w.slice(1); times = 1; }
+    else if (/^doubl/.test(w)) times = 2; // « double trois » donne 33
+    else if (/^tripl/.test(w)) times = 3;
     else if (/^(supprim|effac)/.test(w)) pop();
   }
   while (del-- > 0) pop();
   return { dg, back };
 }
+// parmi les versions proposées par le navigateur, garde celle qui a le moins de mots inconnus (sans regarder la bonne réponse)
+const odd = t => tokens(t).filter(w => !/^(\d|doubl|tripl|supprim|effac|termin|stop|fini|valid|suivant|virgule)/.test(w)).length;
+const pick = a => a.reduce((x, y) => odd(y) < odd(x) && /\d/.test(tokens(y).join('')) ? y : x);
 const cut = (v, n) => v.slice(0, Math.max(0, v.length - n));
 const strip = t => R.typed ? t : t.replace(/^\s*(trois|3)\s*(virgule|,|\.)\s*/i, '');
 const spell = s => s.split('').join(' ');
@@ -769,7 +804,8 @@ const clearSay = () => $('bg').querySelectorAll('.row.say').forEach(r => r.class
       if (!settling) hd().textContent = '… ' + text;
       if (micFor === 'r') clock(); // le chrono part dès les premiers mots, pas quand la phrase est reconnue
     });
-    d.onFinal(({ text }) => {
+    d.onFinal(({ text, alts }) => {
+      if (alts) text = pick(alts);
       part = '';
       if (settling) { held += ' ' + text; preview(); } else if (text.trim()) feed(text);
     });
@@ -777,7 +813,7 @@ const clearSay = () => $('bg').querySelectorAll('.row.say').forEach(r => r.class
       const before = micState;
       micState = state; listening = state !== 'idle';
       micUI();
-      if (state === 'listening' && before !== state) hd().textContent = 'J’écoute… dis les chiffres. Pour corriger : touche Retour arrière, ou dis « supprime ».';
+      if (state === 'listening' && before !== state) hd().textContent = 'J’écoute… dis les chiffres. Pour corriger : touche Retour arrière, ou dis « supprime ». Pour 33 : « trois trois » ou « double trois ».';
       if (state === 'idle' && reason && MSG[reason]) hd().textContent = MSG[reason];
     });
   }).catch(() => {});
