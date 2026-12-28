@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entraînement pi</title>
+<meta name="description" content="Plateforme d'entraînement pour mémoriser les décimales de pi. On choisit le nombre de décimales ou une partie précise (par exemple de 120 à 140), on les voit en lignes de 10 numérotées, puis on les récite au clavier avec chronomètre, note sur 100 et correction, avec un mode qui bloque à chaque erreur. Des quiz demandent une série de 10 ou 30 décimales tirée au hasard, ou de retrouver la ligne d'une série. Classement des temps par nombre de décimales. Mode vocal (lecture et dictée), mode nuit, style cahier quadrillé.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f9ff,#0d1120);--card:light-dark(#ffffff,#151a2e);--ink:light-dark(#101a3a,#e7ebff);--soft:light-dark(#5c6690,#9aa3c8);--line:light-dark(#dfe5f6,#252c4a);--ok:light-dark(#1f4fd6,#86a6ff);--okbg:light-dark(#e7eeff,#1c2752);--acc:#e03a2f;--badbg:light-dark(#ffe2de,#4a1b18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.night{color-scheme:dark}:root.day{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:26px 26px;background-attachment:fixed}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+header{--hb:light-dark(#101a3a,#070a16);--hf:#eef1ff;background:var(--hb);color:var(--hf);padding-bottom:22px;border-bottom:1px solid var(--line)}
+header .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+#night{display:inline-flex;align-items:center;gap:8px}
+#night svg{width:20px;height:20px;fill:currentColor}
+header .in,main{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Familjen Grotesk",Inter,sans-serif;margin:0 0 6px;display:flex;align-items:baseline;gap:.35em;flex-wrap:wrap}
+h1 span{color:var(--acc);font-size:1.25em}
+header p{margin:0 0 16px;opacity:.8}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ctl label{font-weight:600}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input[type=number],input[type=text]:not(.ty),select{min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+input[type=number]{width:6.5em}
+button{min-height:44px;border-radius:10px;border:2px solid currentColor;background:transparent;padding:0 16px;font-weight:600;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header button{border-color:color-mix(in srgb,var(--hf) 40%,transparent);color:var(--hf)}
+header button.on,header button[aria-pressed=true]{background:var(--hf);color:var(--hb)}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:500}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:960px){main{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start}.board{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.card{background:var(--card);border-radius:16px;padding:clamp(16px,2.4vw,26px);box-shadow:0 1px 0 var(--line),0 10px 30px -18px rgba(16,26,58,.35)}
+h2{font:700 22px/1.2 "Familjen Grotesk",Inter,sans-serif;margin:0}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.sub{color:var(--soft);font-size:14px}
+.three{font:700 26px/1 "JetBrains Mono",monospace;margin:0 0 6px 3.4em}
+.row{display:grid;grid-template-columns:3.2em minmax(0,1fr);align-items:center;border-radius:8px}
+.num{color:var(--soft);font:600 14px/1 Inter,sans-serif;text-align:right;padding-right:.9em;font-variant-numeric:tabular-nums}
+.digs{white-space:nowrap;overflow:hidden}
+.d{display:inline-block;width:1.15em;text-align:center;font:500 clamp(18px,2.3vw,24px)/1.65 "JetBrains Mono",monospace;border-radius:4px;position:relative}
+.d.g{margin-right:.55em}
+.gap{height:20px;margin:4px 0 4px 3.2em;border-top:2px dashed var(--line);position:relative}
+.gap::after{content:attr(data-c);position:absolute;right:0;top:-.8em;font-size:12px;color:var(--soft);background:var(--card);padding-left:6px}
+.board .row{cursor:default}
+.board.hid .row{cursor:pointer;user-select:none}
+.board.play .row{cursor:default}
+.board.hid .row:not(.peek) .d{color:transparent;background:var(--line);transform:scale(.7)}
+.board.hid .row:hover .num{color:var(--acc)}
+.tabs{display:flex;gap:6px;margin-bottom:16px}
+.tabs button{border-color:var(--line)}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.opts{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 14px}
+.stats div{background:var(--bg);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font:700 clamp(22px,3vw,30px)/1.1 "JetBrains Mono",monospace}
+.stats small{color:var(--soft);font-size:13px}
+.ty{width:100%;min-height:52px;border-radius:12px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font:500 20px "JetBrains Mono",monospace;padding:0 14px;letter-spacing:.08em}
+.ty.shake{border-color:var(--acc);animation:sh .25s}
+@keyframes sh{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media(prefers-reduced-motion:reduce){.ty.shake{animation:none}}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.grid{margin-top:8px;cursor:text}
+.d.todo{color:var(--line)}
+.d.cur{box-shadow:inset 0 -3px 0 var(--acc);color:var(--soft)}
+.d.ok{color:var(--ok)}
+.d.neu{color:var(--ink)}
+.d.bad{color:var(--acc);background:var(--badbg);font-weight:700}
+.d.bad::after{content:attr(data-e);position:absolute;top:-.45em;right:-.25em;font-size:.5em;line-height:1;color:var(--ok);background:var(--card);border-radius:3px;padding:1px}
+.d.fix{background:var(--badbg);color:var(--ok)}
+.d.prov{color:var(--soft);background:var(--okbg)}
+.d.miss{color:var(--soft);opacity:.55}
+.d.flash{background:var(--acc);color:#fff}
+.res{border-top:2px solid var(--line);margin-top:16px;padding-top:16px}
+.score{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.score b{font:700 clamp(44px,7vw,64px)/1 "Familjen Grotesk",sans-serif}
+.score b small{font-size:.4em;color:var(--soft)}
+.score span{color:var(--soft)}
+.errs{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.errs li{background:var(--bg);border-radius:8px;padding:6px 10px;font-size:14px}
+.errs code{font:700 16px "JetBrains Mono",monospace}
+.errs .w{color:var(--acc)}.errs .e{color:var(--ok)}
+.q{font:700 clamp(24px,3.5vw,34px)/1.15 "Familjen Grotesk",sans-serif;margin:10px 0 4px}
+.qd{font:500 clamp(22px,3vw,28px)/1.4 "JetBrains Mono",monospace;letter-spacing:.06em;margin:8px 0}
+.fb{margin-top:12px;padding:12px;border-radius:12px;background:var(--bg)}
+.fb .v{font-weight:700;margin-bottom:6px}
+.fb .v.y{color:var(--ok)}.fb .v.n{color:var(--acc)}
+.hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.hist span{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--okbg);color:var(--ok);font-weight:600}
+.hist span.n{background:var(--badbg);color:var(--acc)}
+.best{font-size:14px;color:var(--soft);margin-top:6px}
+.vx{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vx select{min-height:44px}
+button svg{width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:6px}
+.mic.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.heard{color:var(--soft);font-size:14px;min-height:1.5em;font-style:italic}
+.row.say{background:var(--okbg)}
+.row.say .num{color:var(--acc)}
+.tabs,.chips{flex-wrap:wrap}
+.chips{display:flex;gap:6px;margin:12px 0}
+.chips button{border-color:var(--line);padding:0 14px}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.lb{list-style:none;margin:0;padding:0}
+.lb li{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 8px;border-top:1px solid var(--line)}
+.lb li.top{background:var(--okbg);border-radius:10px}
+.lb li.new{box-shadow:inset 0 0 0 2px var(--acc);border-radius:10px}
+.lb .rk{font:700 20px/1 "JetBrains Mono",monospace;text-align:center;color:var(--soft)}
+.lb .top .rk{font-size:28px;color:var(--acc)}
+.lb .tm{font:700 22px/1.2 "JetBrains Mono",monospace}
+.lb .who{font-weight:600;margin-left:10px;overflow-wrap:anywhere}
+.lb .er{color:var(--acc)}
+.lb button{border-color:var(--line);font-size:14px;padding:0 12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="in">
+  <div class="top">
+   <h1><span>π</span> Entraînement aux décimales</h1>
+   <button id="night" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg>Mode nuit</button>
+  </div>
+  <p>Choisis combien de décimales tu travailles : le tableau, la récitation et les quiz suivent ce nombre.</p>
+  <div class="ctl">
+   <label for="n">Décimales</label>
+   <input id="n" type="number" min="10" max="2000" step="10" value="120">
+   <span id="pre" class="ctl"></span>
+  </div>
+  <div class="ctl" style="margin-top:12px">
+   <label for="pa">Partie de</label>
+   <input id="pa" type="number" min="0" max="1990" step="10" value="0">
+   <label for="pb">à</label>
+   <input id="pb" type="number" min="10" max="2000" step="10" value="120">
+   <button id="pall">Tout</button>
+   <span id="pinfo"></span>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <section class="card board" id="board">
+  <div class="hd">
+   <div><h2>Tableau</h2><div class="sub" id="bsub"></div></div>
+   <label class="chk"><input type="checkbox" id="hide"> Masquer (clic sur une ligne pour la voir)</label>
+  </div>
+  <div class="vx" id="sayw" hidden style="margin-bottom:12px">
+   <button id="say"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span id="sayl">Écouter</span></button>
+   <select id="rate" aria-label="Vitesse de lecture"><option value="0.8">Lent</option><option value="1" selected>Normal</option><option value="1.3">Rapide</option></select>
+   <span class="sub" id="sayfrom"></span>
+  </div>
+  <p class="sub" id="veil" hidden>Caché pendant la partie : il revient à la fin.</p>
+  <div class="three" id="three">3,</div>
+  <div id="bg"></div>
+ </section>
+
+ <section class="card">
+  <div class="tabs" role="tablist">
+   <button id="t-rec" role="tab" aria-selected="true">Réciter</button>
+   <button id="t-quiz" role="tab" aria-selected="false">Quiz</button>
+   <button id="t-lb" role="tab" aria-selected="false">Classement</button>
+  </div>
+
+  <div id="p-rec">
+   <div class="opts">
+    <label class="chk"><input type="checkbox" id="block"> Bloquer sur une erreur</label>
+    <label class="chk"><input type="checkbox" id="live" checked> Afficher les erreurs en direct</label>
+   </div>
+   <div class="stats">
+    <div><b id="time">0:00.0</b><small>temps</small></div>
+    <div><b id="prog">0/0</b><small>décimales</small></div>
+    <div><b id="nerr">0</b><small>erreurs</small></div>
+   </div>
+   <input id="ty" class="ty" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Tape les décimales… le chrono part au premier chiffre">
+   <div class="btns">
+    <button id="finish" class="p">Terminer (Entrée)</button>
+    <button id="restart">Recommencer (Échap)</button>
+    <button id="mic" class="mic" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-2z"/></svg><span>Dicter</span></button>
+   </div>
+   <div id="kdw" hidden><label class="sub" for="kd">Dicter : touche ce champ, puis le micro du clavier</label>
+    <input id="kd" class="ty" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+   <div class="heard" id="heard"></div>
+   <div id="tg" class="grid"></div>
+   <div id="res" class="res" hidden></div>
+   <div class="best" id="best"></div>
+  </div>
+
+  <div id="p-lb" hidden>
+   <h2 id="lbt"></h2>
+   <div class="chips" id="lbn" aria-label="Nombre de décimales"></div>
+   <div class="vx"><label for="nick">Ton nom dans le classement</label><input id="nick" type="text" maxlength="30" autocomplete="nickname"></div>
+   <label class="chk" id="lbow" hidden><input type="checkbox" id="lbo"> Un seul temps par personne</label>
+   <ol class="lb" id="lbl"></ol>
+   <p id="lbe" hidden></p>
+   <div class="vx" id="lbu" hidden><span class="sub">Temps supprimé.</span><button id="lbundo">Annuler</button></div>
+   <p class="sub">Seules les récitations tapées jusqu'au bout comptent. Les sans-faute passent devant, du plus rapide au plus lent, puis les essais avec erreurs.</p>
+   <p class="sub" id="lbs" role="status"></p>
+  </div>
+
+  <div id="p-quiz" hidden>
+   <div class="opts">
+    <label class="chk">Type
+     <select id="qt">
+      <option value="10">Série de 10 (une ligne)</option>
+      <option value="30">Série de 30 (trois lignes)</option>
+      <option value="where">Retrouver la ligne</option>
+     </select>
+    </label>
+    <button id="qnew">Nouvelle question</button>
+   </div>
+   <div class="sub" id="qrange"></div>
+   <div class="q" id="qq"></div>
+   <div class="qd" id="qd" hidden></div>
+   <input id="qa" class="ty" inputmode="numeric" autocomplete="off" spellcheck="false">
+   <div class="btns"><button id="qok" class="p">Valider (Entrée)</button>
+    <button id="qmic" class="mic" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-2z"/></svg><span>Dicter</span></button>
+    <button id="qsay" hidden>Lire la question</button></div>
+   <div id="qkdw" hidden><label class="sub" for="qkd">Dicter : touche ce champ, puis le micro du clavier</label>
+    <input id="qkd" class="ty" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+   <div class="heard" id="qheard"></div>
+   <div id="qf" class="fb" hidden></div>
+   <div class="stats">
+    <div><b id="qsc">0/0</b><small>bonnes réponses</small></div>
+    <div><b id="qst">0</b><small>série en cours</small></div>
+    <div><b id="qbs">0</b><small>meilleure série</small></div>
+   </div>
+   <div class="hist" id="qh"></div>
+  </div>
+ </section>
+</main>
+
+<script>
+// ---- voix du navigateur : dictée (reconnaissance vocale) et lecture à voix haute ----
+{
+const later = () => { const f = []; return { on: cb => { f.push(cb); }, go: v => f.forEach(cb => cb(v)) }; };
+let micOn = false;
+
+function makeDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  const android = /Android/i.test(navigator.userAgent);
+  const partial = later(), final = later(), state = later();
+  const CODE = { 'not-allowed': 'not_granted', 'service-not-allowed': 'service', 'language-not-supported': 'unavailable', 'audio-capture': 'upstream_error', network: 'upstream_error' };
+  let cur = null; // écoute en cours
+  function begin(lang) {
+    const s = { want: true, on: false, reason: 'stopped', err: '', rec: null, quick: 0 };
+    s.opened = new Promise((ok, no) => { s.ok = ok; s.no = no; });
+    s.closed = new Promise(ok => { s.close = ok; });
+    s.opened.catch(() => {});
+    cur = s; micOn = true;
+    const listen = () => {
+      const r = s.rec = new SR();
+      let used = 0, pend = '', at = performance.now();
+      r.lang = lang; r.interimResults = true;
+      r.continuous = !android; // sur Android, l'écoute continue répète les phrases
+      r.onstart = () => { at = performance.now(); if (!s.on) { s.on = true; s.ok(); state.go({ state: 'listening' }); } };
+      r.onresult = e => {
+        pend = '';
+        for (let i = used; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal && i === used) { used++; if (t.trim()) final.go({ text: t }); }
+          else pend += ' ' + t;
+        }
+        partial.go({ text: pend.trim() });
+      };
+      r.onerror = e => { if (CODE[e.error]) { s.err = CODE[e.error]; s.want = false; } };
+      r.onend = () => {
+        if (pend.trim()) { const t = pend; pend = ''; final.go({ text: t }); } // Safari n'envoie pas toujours la version finale
+        // le navigateur coupe après un silence : on relance, sauf s'il coupe aussitôt plusieurs fois
+        s.quick = performance.now() - at < 400 ? s.quick + 1 : 0;
+        if (s.want && s.quick < 5) { setTimeout(() => { if (s.want) listen(); else end(); }, 60); return; }
+        if (s.want) s.err = 'upstream_error';
+        end();
+      };
+      try { r.start(); } catch { s.err = 'upstream_error'; end(); }
+    };
+    const end = () => {
+      if (cur !== s) return;
+      cur = null; micOn = false; s.want = false;
+      if (s.on) state.go({ state: 'idle', reason: s.err || s.reason });
+      if (s.err || !s.on) s.no({ code: s.err || 'stopped' });
+      s.close();
+    };
+    listen();
+    return s.opened;
+  }
+  function stop(reason = 'stopped') {
+    const s = cur;
+    if (!s) return Promise.resolve();
+    if (s.want) { s.want = false; s.reason = reason; if (s.on) state.go({ state: 'finishing' }); try { s.rec.stop(); } catch {} }
+    return s.closed;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop('hidden'); });
+  return {
+    onPartial: partial.on, onFinal: final.on, onState: state.on, stop: () => stop(),
+    start({ language } = {}) {
+      const lang = language === 'fr' ? 'fr-FR' : language || navigator.language;
+      if (!cur) { window.speechSynthesis?.cancel(); return begin(lang); }
+      return cur.want ? cur.opened : cur.closed.then(() => begin(lang));
+    }
+  };
+}
+
+function makeVoice() {
+  const syn = window.speechSynthesis;
+  if (!syn || !window.SpeechSynthesisUtterance) return null;
+  const line = later(), state = later();
+  let run = null;
+  function end(reason) {
+    const r = run; if (!r) return;
+    run = null; state.go({ state: 'idle', reason });
+    reason === 'completed' ? r.ok() : r.no({ code: reason });
+  }
+  return {
+    onLine: line.on, onState: state.on,
+    stop() { end('viewer_stopped'); syn.cancel(); },
+    speak(what) {
+      if (micOn) return Promise.reject({ code: 'busy' });
+      end('replaced'); syn.cancel();
+      const list = Array.isArray(what) ? what : [{ text: what }];
+      return new Promise((ok, no) => {
+        const r = run = { ok, no, us: [] };
+        state.go({ state: 'speaking' });
+        list.forEach((l, i) => {
+          const u = new SpeechSynthesisUtterance(l.text);
+          u.lang = 'fr-FR'; u.rate = l.rate || 1;
+          const v = syn.getVoices().find(v => /^fr[-_]FR/i.test(v.lang)); if (v) u.voice = v;
+          u.onstart = () => { if (run === r) line.go({ line: i, id: l.id }); };
+          u.onend = () => { if (run === r && i === list.length - 1) end('completed'); };
+          u.onerror = () => { if (run === r) { end('error'); syn.cancel(); } };
+          r.us.push(u); syn.speak(u);
+        });
+      });
+    }
+  };
+}
+const caps = { dictation: makeDictation(), tts: makeVoice() };
+window.claude = { use: name => Promise.resolve(caps[name] || null) };
+}
+</script>
+<script>
+{
+// ---- décimales de pi (formule de Machin, BigInt) ----
+const MAX = 2000;
+const D = (() => {
+  const u = 10n ** BigInt(MAX + 12);
+  const at = x => { const x2 = x * x; let p = u / x, s = p, n = 3n, sg = -1n; for (;;) { p /= x2; const t = p / n; if (t === 0n) break; s += sg * t; sg = -sg; n += 2n; } return s; };
+  return (4n * (4n * at(5n) - at(239n))).toString().slice(1, MAX + 1);
+})();
+
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const S = Object.assign({ n: 120, block: false, live: true, part: false, a: 0, b: 120, hide: false, qt: '10', tab: 'rec' }, store.get('pi-train-v1', {}));
+let lbN = 120; // nombre de décimales affiché dans le classement
+const Q = { ok: 0, tot: 0, st: 0, bs: 0, hist: [] };
+let best = store.get('pi-best-v1', {});
+const save = () => store.set('pi-train-v1', S);
+// partie travaillée : décimales A()+1 à B() (A est toujours un début de ligne)
+const A = () => S.part ? S.a : 0;
+const B = () => S.part ? S.b : S.n;
+const L = () => Math.ceil(B() / 10);
+const fmt = ms => { const s = Math.round(ms / 100) / 10; return Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
+
+// lignes de 10, numéro en tête, espace toutes les 100 décimales
+function rows(a, b, cell, lim = B()) {
+  let h = '';
+  for (let l = a; l < b; l++) {
+    let c = '';
+    for (let k = l * 10; k < Math.min(l * 10 + 10, lim); k++) c += cell(k, k % 10 === 4);
+    h += `<div class="row" data-l="${l}"><span class="num">${l + 1}</span><span class="digs">${c}</span></div>`;
+    if ((l + 1) % 10 === 0 && l + 1 < b) h += `<div class="gap" data-c="${(l + 1) * 10}"></div>`;
+  }
+  return h;
+}
+
+// ---- tableau ----
+// une partie est en cours : récitation commencée, ou question de quiz sans réponse
+const playing = () => S.tab === 'quiz' ? !!qz.exp && !qz.answered : !R.done && (R.start > 0 || (listening && micFor === 'r'));
+function veil() {
+  const on = playing(), b = $('board');
+  if (on && !b.classList.contains('play')) $('bg').querySelectorAll('.peek').forEach(x => x.classList.remove('peek'));
+  b.classList.toggle('play', on); b.classList.toggle('hid', on || S.hide);
+  $('veil').hidden = !on;
+  $('say').disabled = on && $('sayl').textContent === 'Écouter';
+}
+function board() {
+  $('three').hidden = A() > 0;
+  $('bg').innerHTML = rows(A() / 10, L(), (k, g) => `<span class="d${g ? ' g' : ''}">${D[k]}</span>`);
+  veil();
+  $('bsub').textContent = S.part ? `Décimales ${A() + 1} à ${B()} · lignes ${A() / 10 + 1} à ${L()}` : `${S.n} décimales · ${L()} lignes de 10`;
+}
+$('bg').addEventListener('click', e => { const r = e.target.closest('.row'); if (r && S.hide && !playing()) r.classList.toggle('peek'); });
+$('hide').addEventListener('change', e => { S.hide = e.target.checked; save(); board(); });
+
+// ---- nombre de décimales ----
+$('pre').innerHTML = [50, 100, 200, 500, 1000].map(v => `<button data-v="${v}">${v}</button>`).join('');
+function setN(v) {
+  S.n = Math.max(10, Math.min(MAX, Math.round(+v || 10)));
+  $('n').value = S.n;
+  $('pre').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.n));
+  apply();
+}
+function apply() {
+  $('pa').value = A(); $('pb').value = B();
+  $('pall').classList.toggle('on', !S.part);
+  $('pinfo').textContent = S.part ? `${B() - A()} décimales : de la ${A() + 1}e à la ${B()}e` : '';
+  save(); board(); reset(); qNew();
+  lbN = B() - A(); lbDraw();
+}
+function setPart() {
+  // lignes entières : début arrondi vers le bas, fin vers le haut
+  const a = Math.max(0, Math.min(MAX - 10, Math.floor((+$('pa').value || 0) / 10) * 10));
+  let b = Math.min(MAX, Math.ceil((+$('pb').value || 0) / 10) * 10);
+  if (b <= a) b = Math.min(MAX, a + 20);
+  S.part = true; S.a = a; S.b = b;
+  apply();
+}
+$('pa').addEventListener('change', setPart);
+$('pb').addEventListener('change', setPart);
+$('pall').addEventListener('click', () => { S.part = false; apply(); });
+$('n').addEventListener('change', e => { S.part = false; setN(e.target.value); });
+$('pre').addEventListener('click', e => { if (e.target.dataset.v) { S.part = false; setN(e.target.dataset.v); } });
+
+// ---- récitation ----
+const R = { t: '', typed: '', base: 0, prov: '', start: 0, end: 0, errs: new Map(), done: false, cells: [] };
+// R.prov : chiffres entendus mais pas encore confirmés par la dictée, affichés en gris
+let timer = 0;
+function reset() {
+  kdClear('kd');
+  R.base = A(); R.t = D.slice(R.base, B());
+  R.typed = R.prov = ''; R.start = R.end = 0; R.errs = new Map(); R.done = false;
+  $('tg').innerHTML = rows(A() / 10, L(), (k, g) => `<span class="d${g ? ' g' : ''}"></span>`);
+  R.cells = [...$('tg').querySelectorAll('.d')];
+  R.cells.forEach((_, i) => paint(i));
+  $('ty').value = ''; $('ty').readOnly = false;
+  $('res').hidden = true; clearInterval(timer);
+  $('sayfrom').textContent = `lignes ${A() / 10 + 1} à ${L()}`;
+  stats(); showBest(); veil();
+}
+function paint(i) {
+  const c = R.cells[i]; if (!c) return;
+  const t = R.typed[i], e = R.t[i], g = (R.base + i) % 10 === 4 ? ' g' : '';
+  let cls = 'todo', txt = '·';
+  if (i < R.typed.length) {
+    txt = t;
+    if (S.block) cls = R.errs.has(i) ? 'fix' : 'ok';
+    else if (S.live || R.done) cls = t === e ? 'ok' : 'bad';
+    else cls = 'neu';
+  } else if (R.done) { cls = 'miss'; txt = e; }
+  else if (R.prov[i - R.typed.length]) { cls = 'prov'; txt = R.prov[i - R.typed.length]; }
+  else if (i === R.typed.length + R.prov.length) cls = 'cur';
+  c.className = 'd ' + cls + g; c.textContent = txt;
+  if (cls === 'bad') c.dataset.e = e; else delete c.dataset.e;
+  c.title = cls === 'bad' ? `Tapé ${t}, attendu ${e}` : cls === 'fix' ? `Erreur ici (tapé ${R.errs.get(i)})` : '';
+}
+function setProv(dg) {
+  const a = R.typed.length, n = Math.max(R.prov.length, dg.length);
+  if (dg === R.prov) return;
+  R.prov = dg;
+  for (let i = a; i <= a + n; i++) paint(i);
+}
+const wrongFree = () => { let n = 0; for (let i = 0; i < R.typed.length; i++) if (R.typed[i] !== R.t[i]) n++; return n; };
+function stats() {
+  $('time').textContent = fmt(R.start ? (R.end || performance.now()) - R.start : 0);
+  $('prog').textContent = `${R.typed.length}/${R.t.length}`;
+  $('nerr').textContent = S.block ? R.errs.size : (S.live || R.done) ? wrongFree() : '?';
+}
+function flash(i, ch) {
+  const c = R.cells[i]; if (!c) return;
+  c.className = 'd flash' + ((R.base + i) % 10 === 4 ? ' g' : ''); c.textContent = ch;
+  $('ty').classList.remove('shake'); void $('ty').offsetWidth; $('ty').classList.add('shake');
+  setTimeout(() => { if (R.typed.length === i && !R.done) paint(i); }, 450);
+}
+function clock() { if (!R.start && !R.done) { R.start = performance.now(); timer = setInterval(stats, 100); veil(); } }
+$('ty').addEventListener('input', () => {
+  const ty = $('ty');
+  if (R.done) { ty.value = R.typed; return; }
+  const v = ty.value.replace(/\D/g, '');
+  if (v) clock();
+  const old = R.typed.length;
+  if (S.block) {
+    for (const ch of v.slice(R.typed.length)) {
+      const i = R.typed.length;
+      if (ch === R.t[i]) R.typed += ch;
+      else { if (!R.errs.has(i)) R.errs.set(i, ch); flash(i, ch); break; }
+    }
+  } else R.typed = v.slice(0, R.t.length);
+  ty.value = R.typed;
+  for (let i = Math.min(old, R.typed.length) - 1; i <= Math.max(old, R.typed.length) + 1; i++) if (i >= 0) paint(i);
+  const cur = R.cells[R.typed.length]; if (cur && $('tg').contains(cur)) cur.scrollIntoView({ block: 'nearest' });
+  stats();
+  if (R.typed.length >= R.t.length) finish();
+});
+$('ty').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); R.done ? reset() : finish(); }
+  if (e.key === 'Escape') { e.preventDefault(); reset(); }
+});
+function finish() {
+  if (R.done) return;
+  R.done = true; veil(); R.end = R.start ? (K.kd.live && kdAt) || performance.now() : 0; clearInterval(timer);
+  $('ty').readOnly = true;
+  R.cells.forEach((_, i) => paint(i)); stats();
+  const tot = R.t.length, ms = R.start ? R.end - R.start : 0;
+  const miss = tot - R.typed.length;
+  const list = [];
+  if (S.block) R.errs.forEach((w, i) => list.push([i, w, R.t[i]]));
+  else for (let i = 0; i < R.typed.length; i++) if (R.typed[i] !== R.t[i]) list.push([i, R.typed[i], R.t[i]]);
+  const wrong = list.length + miss;
+  const score = Math.max(0, Math.round(100 * (tot - wrong) / tot));
+  const pos = i => R.base + i + 1;
+  const items = list.slice(0, 60).map(([i, w, e]) => `<li>Déc. ${pos(i)} · ligne ${Math.floor((R.base + i) / 10) + 1} : <code class="w">${w}</code> au lieu de <code class="e">${e}</code></li>`).join('');
+  $('res').innerHTML = `<div class="score"><b>${score}<small>/100</small></b><span>${fmt(ms)} · ${ms ? (R.typed.length / (ms / 1000)).toFixed(1) : 0} décimales/s · ${tot - wrong} justes sur ${tot}</span></div>`
+    + (list.length ? `<h2 style="margin-top:14px;font-size:18px">Correction · ${list.length} erreur${list.length > 1 ? 's' : ''}</h2><ul class="errs">${items}</ul>${list.length > 60 ? `<p class="sub">… et ${list.length - 60} autres (voir le tableau ci-dessus).</p>` : ''}` : '<p>Aucune erreur sur les décimales tapées.</p>')
+    + (miss ? `<p class="sub">Non tapées : ${miss} (décimales ${pos(R.typed.length)} à ${pos(tot - 1)}), comptées comme fausses.</p>` : '')
+    + '<p class="sub">Entrée ou « Recommencer » pour un nouvel essai.</p>';
+  $('res').hidden = false;
+  const key = recKey(), b = best[key];
+  if (R.start && (!b || score > b.s || (score === b.s && ms < b.ms))) { best[key] = { s: score, ms }; store.set('pi-best-v1', best); }
+  showBest();
+  if (R.start && !miss) addRun({ n: tot, a: R.base, ms: Math.round(ms), e: list.length });
+}
+const recKey = () => `${B()}-${A() / 10 + 1}`;
+function showBest() {
+  const b = best[recKey()];
+  $('best').textContent = b ? `Record pour les décimales ${A() + 1} à ${B()} : ${b.s}/100 en ${fmt(b.ms)}` : '';
+}
+$('finish').addEventListener('click', () => { kdApply(); finish(); });
+$('restart').addEventListener('click', () => { reset(); $('ty').focus(); });
+$('tg').addEventListener('click', () => $('ty').focus());
+$('block').addEventListener('change', e => { S.block = e.target.checked; save(); reset(); });
+$('live').addEventListener('change', e => { S.live = e.target.checked; save(); R.cells.forEach((_, i) => paint(i)); stats(); });
+
+// ---- quiz ----
+const qz = { type: '10', r: 0, exp: '', answered: false, last: -1 };
+function qNew() {
+  kdClear('qkd');
+  const lo = A() / 10, full = Math.floor(B() / 10);
+  qz.type = S.qt; qz.answered = false;
+  const span = qz.type === '30' ? 3 : 1;
+  $('qf').hidden = true; $('qa').value = ''; $('qa').readOnly = false; $('qok').textContent = 'Valider (Entrée)';
+  $('qrange').textContent = `Tirage parmi les lignes ${lo + 1} à ${full} (décimales ${A() + 1} à ${full * 10}).`;
+  if (full - lo < span) { $('qq').textContent = 'Il faut au moins 30 décimales pour ce quiz : élargis la partie.'; $('qd').hidden = true; $('qa').readOnly = true; qz.exp = ''; veil(); return; }
+  let r, n = 0; do r = lo + Math.floor(Math.random() * (full - lo - span + 1)); while (r === qz.last && full - lo > span && ++n < 20);
+  qz.r = qz.last = r;
+  if (qz.type === 'where') {
+    qz.exp = String(r + 1);
+    $('qq').textContent = 'À quelle ligne se trouve cette série ?';
+    $('qd').textContent = D.slice(r * 10, r * 10 + 5) + ' ' + D.slice(r * 10 + 5, r * 10 + 10); $('qd').hidden = false;
+    $('qa').maxLength = 4; $('qa').placeholder = 'Numéro de ligne';
+  } else {
+    qz.exp = D.slice(r * 10, (r + span) * 10);
+    $('qq').textContent = span === 1 ? `Ligne ${r + 1} ?` : `Lignes ${r + 1} à ${r + 3} ?`;
+    $('qd').textContent = `décimales ${r * 10 + 1} à ${(r + span) * 10}`; $('qd').hidden = false;
+    $('qd').className = 'sub';
+    $('qa').maxLength = span * 10; $('qa').placeholder = `Les ${span * 10} chiffres`;
+  }
+  if (qz.type === 'where') $('qd').className = 'qd';
+  veil();
+}
+function qCheck() {
+  if (qz.answered) { qNew(); $('qa').focus(); return; }
+  const a = $('qa').value.replace(/\D/g, '');
+  if (!a || !qz.exp) return;
+  qz.answered = true; veil(); $('qa').readOnly = true; $('qok').textContent = 'Suivante (Entrée)';
+  let good, body;
+  if (qz.type === 'where') {
+    good = +a === qz.r + 1;
+    body = good ? '' : `C'était la ligne <b>${qz.r + 1}</b> (décimales ${qz.r * 10 + 1} à ${qz.r * 10 + 10}).`;
+  } else {
+    const off = qz.r * 10, span = qz.exp.length / 10;
+    good = a === qz.exp;
+    let nb = 0;
+    const h = rows(qz.r, qz.r + span, (k, g) => {
+      const i = k - off, t = a[i], e = qz.exp[i];
+      if (t === e) return `<span class="d ok${g ? ' g' : ''}">${t}</span>`;
+      nb++;
+      return t === undefined ? `<span class="d miss${g ? ' g' : ''}">${e}</span>` : `<span class="d bad${g ? ' g' : ''}" data-e="${e}" title="Tapé ${t}, attendu ${e}">${t}</span>`;
+    }, MAX);
+    body = (good ? '' : `${nb} chiffre${nb > 1 ? 's' : ''} faux ou manquant${nb > 1 ? 's' : ''} (en rouge, le bon chiffre en petit) :`) + h;
+  }
+  $('qf').innerHTML = `<div class="v ${good ? 'y' : 'n'}">${good ? 'Juste !' : 'Pas tout à fait.'}</div>${body}`;
+  $('qf').hidden = false;
+  Q.tot++; if (good) { Q.ok++; Q.st++; Q.bs = Math.max(Q.bs, Q.st); } else Q.st = 0;
+  Q.hist.unshift({ g: good, l: qz.type === '30' ? `L${qz.r + 1}–${qz.r + 3}` : `L${qz.r + 1}` }); Q.hist.length = Math.min(Q.hist.length, 24);
+  qStats();
+}
+function qStats() {
+  $('qsc').textContent = `${Q.ok}/${Q.tot}`; $('qst').textContent = Q.st; $('qbs').textContent = Q.bs;
+  $('qh').innerHTML = Q.hist.map(h => `<span class="${h.g ? '' : 'n'}">${h.l} ${h.g ? 'juste' : 'faux'}</span>`).join('');
+}
+$('qok').addEventListener('click', qCheck);
+$('qa').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); qCheck(); } });
+$('qnew').addEventListener('click', () => { qNew(); $('qa').focus(); });
+$('qt').addEventListener('change', e => { S.qt = e.target.value; save(); qNew(); });
+
+// ---- onglets ----
+function tab(t) {
+  S.tab = t; save();
+  $('t-rec').setAttribute('aria-selected', t === 'rec'); $('t-quiz').setAttribute('aria-selected', t === 'quiz'); $('t-lb').setAttribute('aria-selected', t === 'lb');
+  $('p-rec').hidden = t !== 'rec'; $('p-quiz').hidden = t !== 'quiz'; $('p-lb').hidden = t !== 'lb';
+  veil();
+}
+$('t-rec').addEventListener('click', () => tab('rec'));
+$('t-quiz').addEventListener('click', () => tab('quiz'));
+$('t-lb').addEventListener('click', () => tab('lb'));
+
+// ---- mode vocal ----
+const W = { zero: 0, 'zéro': 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9,
+  one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, eight: 8, nine: 9 };
+// lit une phrase dictée dans l'ordre ; « supprime » ou « efface » enlève le chiffre dit juste avant
+// dg : chiffres à ajouter, back : chiffres déjà écrits à enlever
+function parse(text, del = 0) {
+  let dg = '', back = 0;
+  const pop = () => { if (dg) dg = dg.slice(0, -1); else back++; };
+  for (const w of text.toLowerCase().split(/[^0-9a-zàâçéèêëîïôûùü]+/)) {
+    if (/^\d+$/.test(w)) dg += w;
+    else if (w in W) dg += W[w];
+    else if (/^(supprim|effac)/.test(w)) pop();
+  }
+  while (del-- > 0) pop();
+  return { dg, back };
+}
+const cut = (v, n) => v.slice(0, Math.max(0, v.length - n));
+const strip = t => R.typed ? t : t.replace(/^\s*(trois|3)\s*(virgule|,|\.)\s*/i, '');
+const spell = s => s.split('').join(' ');
+let T = null, DI = null, micFor = 'r', listening = false;
+function feed(text, del = 0) {
+  const low = text.toLowerCase(), rec = micFor === 'r';
+  const said = text.trim() ? `Entendu : « ${text.trim()} »` : '';
+  if (rec && R.done) { if (said) hd().textContent = said + ' — essai terminé, clique Recommencer.'; return; }
+  if (!rec && qz.answered) { if (/suivant/.test(low)) qCheck(); return; }
+  const { dg, back } = parse(rec ? strip(text) : text, del);
+  const fixed = del || /supprim|effac/.test(low);
+  hd().textContent = (said ? said + ' ' : '') + (dg ? `→ ${dg}` : fixed ? '' : '→ aucun chiffre reconnu') + (fixed ? ' (dernier chiffre supprimé)' : '');
+  if (rec) {
+    setProv('');
+    // en mode bloquant, un mauvais chiffre n'est jamais écrit : rien à enlever dans ce qui est déjà juste
+    if (dg || back) { $('ty').value = (S.block ? R.typed : cut(R.typed, back)) + dg; $('ty').dispatchEvent(new Event('input')); }
+    if (/termin|stop|fini/.test(low)) finish();
+  } else {
+    $('qa').value = (cut($('qa').value, back) + dg).slice(0, $('qa').maxLength);
+    if (/valid/.test(low) || (qz.type !== 'where' && $('qa').value.length >= $('qa').maxLength)) qCheck();
+  }
+}
+// Suppression pendant la dictée : les derniers mots dits ne sont pas encore transcrits.
+// Arrêter le micro fait arriver tout ce qui a été dit AVANT l'appui ; on enlève alors le dernier chiffre, et le micro repart.
+let micState = 'idle', settling = false, held = '', part = '', del = 0;
+function preview() {
+  if (micFor === 'r' && !R.done) setProv(parse(strip(held + ' ' + part), del).dg);
+}
+function eraseSpoken() {
+  if (settling) { del++; preview(); return true; }
+  if (micState !== 'listening' && micState !== 'finishing') return false; // rien en attente : suppression normale
+  const again = micState === 'listening';
+  settling = true; held = ''; del = 1; preview();
+  hd().textContent = 'Suppression du dernier chiffre dit…';
+  const stopped = DI.stop();
+  if (again) startMic(); // dans le même appui de touche, sinon le navigateur refuse
+  stopped.catch(() => {}).then(() => {
+    const t = held, n = del;
+    settling = false; held = part = ''; del = 0;
+    feed(t, n);
+  });
+  return true;
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Backspace' || e.ctrlKey || e.altKey || e.metaKey || !DI) return;
+  const box = $(micFor === 'r' ? 'ty' : 'qa'), at = document.activeElement;
+  if (at !== box && /^(INPUT|SELECT|TEXTAREA)$/.test(at?.tagName) && at.type !== 'checkbox') return;
+  if (box.readOnly || (at === box && box.selectionStart !== box.selectionEnd)) return;
+  if (eraseSpoken()) e.preventDefault();
+});
+let frBad = false;
+const hd = () => $(micFor === 'r' ? 'heard' : 'qheard');
+const MSG = {
+  not_granted: 'Micro refusé : autorise-le pour ce site dans les réglages du navigateur, puis recharge la page.',
+  service: 'Reconnaissance vocale désactivée. Sur iPhone : Réglages > Général > Clavier > Activer Dictée, et ouvre la page dans Safari.',
+  dismissed: 'Question du micro fermée : reclique sur Dicter.',
+  unavailable: 'Dictée indisponible ici.',
+  rate_limited: 'Micro occupé : réessaie dans un instant.',
+  upstream_error: 'Le micro ou la reconnaissance a échoué : réessaie.',
+  no_gesture: 'Clique directement sur Dicter pour lancer le micro.',
+  hidden: 'Micro coupé car la page a été masquée.',
+  time_limit: 'Micro coupé après 60 minutes.'
+};
+function micUI() {
+  veil();
+  [['mic', 'r'], ['qmic', 'q']].forEach(([id, w]) => {
+    const on = listening && micFor === w;
+    $(id).classList.toggle('on', on);
+    $(id).querySelector('span').textContent = on ? 'Arrêter le micro' : 'Dicter';
+  });
+}
+const touch = matchMedia('(pointer: coarse)').matches;
+function startMic() {
+  const fr = !frBad;
+  DI.start(fr ? { language: 'fr' } : undefined).catch(e => {
+    const c = e?.code || e;
+    if (c === 'unavailable' && fr) { frBad = true; hd().textContent = 'Dictée en français indisponible : reclique sur Dicter pour essayer dans la langue du navigateur.'; return; }
+    hd().textContent = MSG[c] || `Micro indisponible (${c}).`;
+    if (c === 'not_granted' || c === 'service') $('kdw').hidden = $('qkdw').hidden = !touch; // secours : micro du clavier
+  });
+}
+function mic(who) {
+  if (!DI) return;
+  if (listening && micFor === who) { DI.stop().catch(() => {}); return; }
+  micFor = who;
+  if (listening) { micUI(); if (!touch) $(who === 'r' ? 'ty' : 'qa').focus(); return; }
+  hd().textContent = 'Démarrage du micro…';
+  startMic();
+  if (!touch) $(who === 'r' ? 'ty' : 'qa').focus();
+}
+$('mic').addEventListener('click', () => mic('r'));
+$('qmic').addEventListener('click', () => mic('q'));
+function sayLines(lines) {
+  if (!T) return;
+  const rate = +$('rate').value;
+  T.speak(lines.map(l => ({ ...l, rate, language: 'fr' }))).catch(() => {});
+}
+$('say').addEventListener('click', () => {
+  if (!T) return;
+  if ($('sayl').textContent !== 'Écouter') { T.stop(); return; }
+  const a = A() / 10, lines = [];
+  for (let l = a; l < L(); l++) {
+    const s = D.slice(l * 10, Math.min(l * 10 + 10, B()));
+    lines.push({ id: 'l' + l, text: `Ligne ${l + 1}. ${spell(s.slice(0, 5))}. ${spell(s.slice(5))}.` });
+  }
+  sayLines(lines);
+});
+$('qsay').addEventListener('click', () => {
+  const r = qz.r;
+  const text = qz.type === 'where' ? `À quelle ligne se trouve : ${spell(D.slice(r * 10, r * 10 + 5))}. ${spell(D.slice(r * 10 + 5, r * 10 + 10))} ?`
+    : qz.type === '30' ? `Lignes ${r + 1} à ${r + 3}.` : `Ligne ${r + 1}.`;
+  sayLines([{ text }]);
+});
+const clearSay = () => $('bg').querySelectorAll('.row.say').forEach(r => r.classList.remove('say'));
+(async () => {
+  const c = window.claude;
+  if (!c?.use) return;
+  c.use('tts').then(t => {
+    if (!(T = t)) return;
+    $('sayw').hidden = $('qsay').hidden = false;
+    t.onState(({ state, reason }) => {
+      const on = state === 'speaking' || state === 'paused';
+      $('sayl').textContent = on ? 'Arrêter' : 'Écouter'; veil();
+      if (!on) clearSay();
+      if (reason === 'not_granted') $('sayw').hidden = $('qsay').hidden = true;
+    });
+    t.onLine(({ id }) => {
+      clearSay();
+      const row = id && $('bg').querySelector(`.row[data-l="${id.slice(1)}"]`);
+      if (row) { row.classList.add('say'); row.scrollIntoView({ block: 'nearest' }); }
+    });
+  }).catch(() => {});
+  c.use('dictation').then(d => {
+    if (!(DI = d)) return;
+    $('mic').hidden = $('qmic').hidden = false;
+    $('kdw').hidden = $('qkdw').hidden = true;
+    d.onPartial(({ text }) => {
+      part = text; preview();
+      if (!text) return;
+      if (!settling) hd().textContent = '… ' + text;
+      if (micFor === 'r') clock(); // le chrono part dès les premiers mots, pas quand la phrase est reconnue
+    });
+    d.onFinal(({ text }) => {
+      part = '';
+      if (settling) { held += ' ' + text; preview(); } else if (text.trim()) feed(text);
+    });
+    d.onState(({ state, reason }) => {
+      const before = micState;
+      micState = state; listening = state !== 'idle';
+      micUI();
+      if (state === 'listening' && before !== state) hd().textContent = 'J’écoute… dis les chiffres. Pour corriger : touche Retour arrière, ou dis « supprime ».';
+      if (state === 'idle' && reason && MSG[reason]) hd().textContent = MSG[reason];
+    });
+  }).catch(() => {});
+})();
+
+// ---- dictée avec le micro du clavier (iPhone, Safari) ----
+// le clavier corrige son texte en cours de route : on relit tout le champ à chaque fois, sans jamais le vider pendant la dictée
+const K = { kd: { base: '', live: false, wait: 0 }, qkd: { base: '', live: false, wait: 0 } };
+let kdAt = 0; // moment du dernier mot reçu, pour que l'attente ne compte pas dans le chrono
+function kdClear(id) { clearTimeout(K[id].wait); K[id].live = false; K[id].base = ''; $(id).value = ''; }
+function kdRead() {
+  const { base } = K.kd, text = $('kd').value;
+  const { dg, back } = parse(base ? text : text.replace(/^\s*(trois|3)\s*(virgule|,|\.)\s*/i, ''));
+  if (!S.block) return { out: (cut(base, back) + dg).slice(0, R.t.length), errs: [] };
+  let out = base; const errs = []; // mode bloquant : un chiffre faux est noté et ignoré
+  for (const ch of dg) { if (out.length >= R.t.length) break; if (ch === R.t[out.length]) out += ch; else errs.push([out.length, ch]); }
+  return { out, errs };
+}
+function kdApply() {
+  if (!K.kd.live || R.done) return;
+  clearTimeout(K.kd.wait);
+  const { out, errs } = kdRead(), last = errs[errs.length - 1];
+  setProv('');
+  errs.forEach(([i, ch]) => { if (!R.errs.has(i)) R.errs.set(i, ch); });
+  $('ty').value = out; $('ty').dispatchEvent(new Event('input'));
+  if (!R.done && last && last[0] === R.typed.length) flash(...last);
+  if (/termin|stop|fini/i.test($('kd').value)) finish();
+}
+$('kd').addEventListener('input', () => {
+  if (R.done) { $('heard').textContent = 'Essai terminé : touche Recommencer.'; return; }
+  if (!K.kd.live) { K.kd.live = true; K.kd.base = R.typed; }
+  if (/\S/.test($('kd').value)) clock();
+  kdAt = performance.now();
+  const { out } = kdRead();
+  setProv(out.startsWith(R.typed) ? out.slice(R.typed.length) : '');
+  clearTimeout(K.kd.wait); K.kd.wait = setTimeout(kdApply, 700);
+});
+$('kd').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kdApply(); finish(); } });
+$('ty').addEventListener('input', e => { if (e.isTrusted) kdClear('kd'); });
+$('qkd').addEventListener('input', () => {
+  const text = $('qkd').value;
+  clearTimeout(K.qkd.wait);
+  if (qz.answered) { if (/suivant/i.test(text)) qCheck(); return; }
+  const a = $('qa'); a.value = parse(text).dg.slice(0, a.maxLength);
+  if (/valid/i.test(text) || (qz.type !== 'where' && a.value.length >= a.maxLength)) K.qkd.wait = setTimeout(qCheck, 700);
+});
+$('qkd').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(K.qkd.wait); qCheck(); } });
+$('kdw').hidden = $('qkdw').hidden = !matchMedia('(pointer: coarse)').matches;
+
+// ---- classement ----
+// un essai : {id, n: nombre de décimales, a: décimale de départ, ms, e: erreurs, at: date}
+// en ligne : scores/<personne> = {runs: [...]} ; pend = essais pas encore envoyés, gardés sur l'appareil
+let db = null, user = null, me = null, cloud = {}, names = {}, nicks = {}, lastId = '', undo = null, work = Promise.resolve();
+let pend = store.get('pi-runs-v1', null);
+if (!pend) {
+  // reprise des anciens records sans faute
+  pend = Object.entries(best).filter(([, b]) => b.s === 100 && b.ms > 0).map(([k, b]) => {
+    const [end, line] = k.split('-').map(Number), a = (line - 1) * 10;
+    return { id: 'old-' + k, n: end - a, a, ms: Math.round(b.ms), e: 0, at: 0 };
+  }).filter(x => x.n > 0);
+  store.set('pi-runs-v1', pend);
+}
+const keep = () => store.set('pi-runs-v1', pend);
+const order = (x, y) => x.e - y.e || x.ms - y.ms || x.at - y.at;
+// moins de 20 ms par chiffre : collé ou reçu d'un bloc, pas récité
+const tooFast = x => x.ms < x.n * 20;
+const valid = x => x && typeof x.id === 'string' && [x.n, x.a, x.ms, x.e, x.at].every(Number.isFinite) && !tooFast(x);
+pend = pend.filter(valid);
+const runsOf = d => (Array.isArray(d?.runs) ? d.runs : []).filter(valid);
+// garde les 20 meilleurs par nombre de décimales
+function cap(list) {
+  const c = {};
+  return [...list].sort(order).filter(x => (c[x.n] = (c[x.n] || 0) + 1) <= 20).slice(0, 1500);
+}
+function allRuns() {
+  const out = [];
+  for (const id in cloud) if (id !== me) cloud[id].forEach(x => out.push({ ...x, who: id }));
+  const mine = me && cloud[me] || [], ids = new Set(mine.map(x => x.id));
+  [...mine, ...pend.filter(x => !ids.has(x.id))].forEach(x => out.push({ ...x, who: '' }));
+  return out.sort(order);
+}
+function lbStatus(t) { $('lbs').textContent = t; }
+const LOCAL = 'Tes temps sont gardés sur cet appareil seulement.';
+// une seule écriture à la fois ; on relit toujours avant de réécrire
+function change(fn, nick) {
+  const p = work.then(async () => {
+    const ref = db.doc('scores/' + me), snap = await ref.get();
+    if (snap.metadata?.fromCache) throw { code: 'unavailable' };
+    const next = cap(fn(snap.exists ? runsOf(snap.data()) : []));
+    const nk = (nick ?? nickOf(snap.data())) || '';
+    await ref.set(nk ? { runs: next, nick: nk } : { runs: next });
+    cloud[me] = next; nicks[me] = nk;
+  });
+  work = p.catch(() => {});
+  return p;
+}
+function send() {
+  if (!db || !me || !pend.length) return;
+  const sent = [...pend], ids = new Set(sent.map(x => x.id));
+  change(old => [...old, ...sent.filter(x => !old.some(o => o.id === x.id))]).then(() => {
+    pend = pend.filter(x => !ids.has(x.id)); keep(); lbStatus(''); lbDraw();
+  }).catch(() => lbStatus("Envoi impossible pour l'instant. " + LOCAL));
+}
+function addRun(x) {
+  if (tooFast(x)) { $('res').insertAdjacentHTML('beforeend', '<p class="sub">Les chiffres sont arrivés d\'un bloc : ce temps n\'entre pas au classement.</p>'); return; }
+  x.at = Date.now(); x.id = x.at.toString(36) + Math.random().toString(36).slice(2, 7);
+  pend.push(x); pend = cap(pend); keep();
+  lastId = x.id; lbN = x.n; lbDraw();
+  const list = allRuns().filter(y => y.n === x.n), i = list.findIndex(y => y.id === x.id) + 1;
+  if (i) {
+    $('res').insertAdjacentHTML('beforeend', `<div class="btns"><button id="golb">${i === 1 ? '1er' : i + 'e'} sur ${list.length} pour ${x.n} décimales : voir le classement</button></div>`);
+    $('golb').addEventListener('click', () => tab('lb'));
+  }
+  send();
+}
+const nickOf = d => typeof d?.nick === 'string' ? d.nick.trim().slice(0, 30) : '';
+// pseudo choisi, sinon nom du compte Claude
+const nameOf = id => id ? nicks[id] || names[id] || 'Sans nom' : ((me ? nicks[me] : S.nick) || names[me] || '');
+$('nick').addEventListener('change', () => {
+  const v = $('nick').value.trim().slice(0, 30);
+  if (!db || !me) { S.nick = v; save(); lbDraw(); return; }
+  change(old => old, v).then(() => { lbStatus('Nom enregistré.'); lbDraw(); }).catch(() => lbStatus("Nom non enregistré pour l'instant, réessaie."));
+});
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+function lbDraw() {
+  const all = allRuns(), ns = [...new Set([...all.map(x => x.n), lbN])].sort((x, y) => x - y);
+  $('lbt').textContent = `Meilleurs temps sur ${lbN} décimales`;
+  $('lbn').innerHTML = ns.map(n => `<button data-n="${n}" aria-pressed="${n === lbN}">${n}</button>`).join('');
+  const multi = new Set(all.map(x => x.who)).size > 1;
+  $('lbow').hidden = !multi;
+  if (document.activeElement !== $('nick')) $('nick').value = me ? nicks[me] || '' : S.nick || '';
+  $('nick').placeholder = names[me] || 'Ton prénom ou pseudo';
+  let list = all.filter(x => x.n === lbN);
+  if (multi && $('lbo').checked) { const seen = new Set(); list = list.filter(x => !seen.has(x.who) && seen.add(x.who)); }
+  $('lbl').innerHTML = list.slice(0, 100).map((x, i) => {
+    const nm = nameOf(x.who);
+    const who = `<span class="who">${x.who ? esc(nm) : nm ? esc(nm) + ' (toi)' : 'Toi'}</span>`;
+    const day = x.at ? new Date(x.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'ancien record';
+    const err = x.e ? `<span class="er">${x.e} erreur${x.e > 1 ? 's' : ''}</span>` : 'sans faute';
+    return `<li class="${i < 3 ? 'top' : ''}${x.id === lastId ? ' new' : ''}"><span class="rk">${i + 1}</span><div><span class="tm">${fmt(x.ms)}</span>${who}<div class="sub">${err} · ${(x.n / Math.max(x.ms, 1) * 1000).toFixed(1).replace('.', ',')} décimales/s · de ${x.a + 1} à ${x.a + x.n} · ${day}</div></div>${x.who ? '' : `<button data-del="${esc(x.id)}" aria-label="Supprimer ce temps">Supprimer</button>`}</li>`;
+  }).join('');
+  $('lbe').hidden = list.length > 0;
+  $('lbe').textContent = `Aucun temps sur ${lbN} décimales. Va dans « Réciter » et tape-les jusqu'au bout pour ouvrir le classement.`;
+}
+$('lbn').addEventListener('click', e => { if (e.target.dataset.n) { lbN = +e.target.dataset.n; lbDraw(); } });
+$('lbo').addEventListener('change', lbDraw);
+$('lbl').addEventListener('click', e => {
+  const id = e.target.dataset.del; if (!id) return;
+  const x = allRuns().find(y => y.id === id && !y.who); if (!x) return;
+  const { who, ...run } = x;
+  const done = () => { undo = run; $('lbu').hidden = false; lbDraw(); };
+  const wasPend = pend.some(y => y.id === id);
+  pend = pend.filter(y => y.id !== id); keep();
+  if (db && me) change(old => old.filter(y => y.id !== id)).then(done).catch(() => { if (wasPend) { pend.push(run); keep(); } lbStatus("Suppression impossible pour l'instant, réessaie."); lbDraw(); });
+  else done();
+});
+$('lbundo').addEventListener('click', () => {
+  if (undo) { pend.push(undo); keep(); undo = null; }
+  $('lbu').hidden = true; lbDraw(); send();
+});
+(async () => {
+  const c = window.claude;
+  if (!c?.use) { lbStatus(LOCAL); return; }
+  [db, user] = await Promise.all([c.use('db').catch(() => null), c.use('user').catch(() => null)]);
+  me = user ? await user.id() : null;
+  if (!db || !me) { db = null; lbStatus(LOCAL); return; }
+  const late = setTimeout(() => lbStatus('Classement en ligne injoignable pour le moment : il est peut-être incomplet.'), 10000);
+  db.collection('scores').onSnapshot(async snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(late); if (/injoignable/.test($('lbs').textContent)) lbStatus(''); }
+    cloud = {}; nicks = {}; snap.docs.forEach(d => { cloud[d.id] = runsOf(d.data()); nicks[d.id] = nickOf(d.data()); });
+    lbDraw();
+    const ids = [...new Set([...Object.keys(cloud), me])];
+    { const ps = await user.profiles(ids); ids.forEach(id => { names[id] = ps[id]?.name || ''; }); lbDraw(); }
+  }, () => { clearTimeout(late); lbStatus('Classement en ligne indisponible. ' + LOCAL); });
+  send();
+})();
+
+// ---- mode nuit ----
+function theme() {
+  const r = document.documentElement;
+  r.classList.toggle('night', S.theme === 'night'); r.classList.toggle('day', S.theme === 'day');
+  const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [255, 255, 255];
+  $('night').setAttribute('aria-pressed', S.theme ? S.theme === 'night' : (+rgb[0] + +rgb[1] + +rgb[2]) < 384);
+}
+$('night').addEventListener('click', () => { S.theme = $('night').getAttribute('aria-pressed') === 'true' ? 'day' : 'night'; save(); theme(); });
+
+// ---- démarrage ----
+function start(d) {
+  if (d && d.S) Object.assign(S, d.S);
+  if (d && d.Q) Object.assign(Q, d.Q);
+  $('hide').checked = S.hide; $('block').checked = S.block; $('live').checked = S.live;
+  if (S.from > 1) { S.part = true; S.a = (S.from - 1) * 10; S.b = Math.max(S.a + 10, Math.ceil(S.n / 10) * 10); }
+  delete S.from;
+  $('qt').value = S.qt;
+  theme(); tab(S.tab); setN(S.n); qStats();
+  window.claude?.hot?.snapshot?.(() => ({ S, Q }));
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
